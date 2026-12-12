@@ -13,7 +13,9 @@
   ];
 
   bjackman.ports = {
-    transmission = { };
+    # Sonarr/Radarr store this port via tf/arr, which isn't reapplied when the
+    # allocation shifts.
+    transmission.fixedPort = 9091;
   };
 
   bjackman.iap.services.transmission = {
