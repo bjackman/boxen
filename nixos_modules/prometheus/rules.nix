@@ -146,6 +146,25 @@ in
           labels.severity = "warning";
         }
         {
+          # With Restart=always a unit that can never start just loops, without
+          # ever entering the failed state HostSystemdServiceCrashed looks for.
+          alert = "HostSystemdServiceRestartLoop";
+          annotations = {
+            description = ''
+              systemd service {{ $labels.name }} restarted {{ $value }} times in the last hour
+                LABELS = {{ $labels }}
+            '';
+            summary = "Host systemd service restart loop ({{ $labels.name }} on {{ $labels.instance }})";
+            runbook_url = runbookUrl "host-systemd-service-restart-loop";
+          };
+          expr = ''
+            (increase(node_systemd_service_restart_total[1h]) > 10)
+            * on(instance) group_left (nodename) node_uname_info{nodename=~".+"}
+          '';
+          for = "15m";
+          labels.severity = "warning";
+        }
+        {
           alert = "HostPhysicalComponentTooHot";
           annotations = {
             description = ''
