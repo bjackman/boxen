@@ -17,5 +17,6 @@
       "swap"
       "watchdog"
     ];
+    extraFlags = [ "--collector.systemd.enable-restarts-metrics" ];
   };
 }
