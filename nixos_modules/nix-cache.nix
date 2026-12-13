@@ -92,14 +92,6 @@ in
         mode = "0755";
       };
 
-      # Where norte's kernel and firmware are cached.
-      nix.settings = {
-        extra-substituters = [ "https://nixos-raspberrypi.cachix.org" ];
-        extra-trusted-public-keys = [
-          "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
-        ];
-      };
-
       systemd.services.nix-cache-warm = {
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];

@@ -39,7 +39,7 @@ for input in $inputs:
 ```
 
 Two payoffs. It produces a **partial lock that actually builds** — mergeable today, no LLM
-involved — and it hands the escalation a precise statement ("`nixos-raspberrypi` a1b2→c3d4
+involved — and it hands the escalation a precise statement ("`nixos-hardware` a1b2→c3d4
 breaks `norte-system-toplevel`, here is the log tail and the upstream commit range")
 instead of a five-figure line count of build output. Roughly 18 sequential
 `nix flake check` runs is slow but almost all cache hits after the first.
@@ -159,9 +159,9 @@ That was all unnecessary — see below.
 **aarch64.** `checks."${system}"` filters on `hostPlatform.system == x86_64-linux`
 (`flake.nix:382-386`), so `norte` and `sandy` are not covered by `nix flake check` on an
 x86 host. A green lock from this job therefore says nothing about whether norte still
-builds, and norte is the fragile one — `nixos-raspberrypi` deliberately does not follow
-`nixpkgs`. Deliberately deferred; the report should state that aarch64 is unverified rather
-than implying full coverage.
+builds, and norte is the fragile one — its boot chain and device tree overlays depend on
+`nixos-hardware`, U-Boot and the kernel all agreeing. Deliberately deferred; the report
+should state that aarch64 is unverified rather than implying full coverage.
 
 If picked up later, the options are, roughly in order of preference: broaden `checks` and
 run the job with an aarch64 remote builder; cross-build using the existing `pkgsCross`

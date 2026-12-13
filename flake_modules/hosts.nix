@@ -38,28 +38,20 @@
       system = "x86_64-linux";
       modules = [ ../nixos_modules/pizza ];
     };
+    # Raspberry Pi 5 with a Radxa SATA hat at my place.
     norte = {
       system = "aarch64-linux";
       modules = [ ../nixos_modules/norte ];
-      # Raspberry Pi 5 with a Radxa SATA hat at my place.
-      # Note this is using a special nixosSystem helper. Raspberry Pi 5s
-      # are fucked up and someone made it work, so, well, we're gonna go
-      # with it.
-      builder = inputs.nixos-raspberrypi.lib.nixosSystem;
     };
   };
 
   config.flake.nixosConfigurations =
     let
       mkNixosSystem =
-        {
-          system,
-          modules,
-          builder ? inputs.nixpkgs.lib.nixosSystem,
-        }:
+        { system, modules }:
         withSystem system (
           { pkgs, pkgsUnstable, ... }:
-          builder {
+          inputs.nixpkgs.lib.nixosSystem {
             inherit system modules;
             # Squashing the inputs into specialArgs let's you refer to flake
             # inputs in modules, which lets you declare imports closer to the code

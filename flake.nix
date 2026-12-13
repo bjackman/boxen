@@ -30,18 +30,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixos-hardware.url = "github:NixOS/nixos-hardware";
-    # This was set up before stock NixOS supported the Pi5.
-    # Alternatives: raspberry-pi-nix: Archived for unclear reasons
-    # https://discourse.nixos.org/t/what-happened-to-raspberry-pi-nix/62417.
-    # nixos-hardware has support for raspberry-pi but unclear how to actually
-    # use it.
-    nixos-raspberrypi = {
-      url = "github:nvmd/nixos-raspberrypi/main";
-      # Don't set input.nixpkgs.follows because this nixos-raspberrypi thing is
-      # pretty fucked up and overrides its nixpkgs in weird ways.
-      # (Hopefully fixed when https://github.com/nvmd/nixos-raspberrypi/pull/131
-      # is merged)
-    };
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -70,16 +58,6 @@
     };
     flake-parts.url = "github:hercules-ci/flake-parts";
   };
-  # Not really sure if this works. Not really sure if it's needed. Disable it
-  # so we can at least avoid using it for other nodes than Norte.
-  # nixConfig = {
-  #   extra-substituters = [
-  #     "https://nixos-raspberrypi.cachix.org"
-  #   ];
-  #   extra-trusted-public-keys = [
-  #     "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
-  #   ];
-  # };
   outputs =
     inputs@{ flake-parts, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } (

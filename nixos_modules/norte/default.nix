@@ -1,16 +1,16 @@
 {
   pkgs,
   config,
+  lib,
   modulesPath,
-  nixos-raspberrypi,
+  nixos-hardware,
   homelab,
   ...
 }:
 {
-  # This was figured out with great pain and anguish, not by reading docs.
   imports = [
-    nixos-raspberrypi.nixosModules.sd-image
-    nixos-raspberrypi.nixosModules.raspberry-pi-5.base
+    nixos-hardware.nixosModules.raspberry-pi-5
+    "${modulesPath}/installer/sd-card/sd-image-aarch64.nix"
     ../brendan.nix
     ../server.nix
     ../slop-probe.nix
@@ -31,8 +31,6 @@
     # Check https://perses.home.yawn.io/projects/homelab/dashboards/node-exporter-nodes?var-instance=norte
   ];
 
-  boot.loader.raspberry-pi.bootloader = "kernel";
-
   networking.hostName = "norte";
 
   bjackman.nixCache.use = true;
@@ -44,78 +42,84 @@
   # Build getting stuck at "building man-cache", try disabling that...?
   documentation.man.cache.enable = false;
 
-  hardware.raspberry-pi.config = {
-    # As per
-    # https://github.com/bjackman/nas/blob/486592769ca3fa7e186438520e745c485b116ebd/README.md?plain=1#L32
-    # (via https://docs.radxa.com/en/accessories/storage/penta-sata-hat/penta-for-rpi5#enable-pcie),
-    # need to set dtparam=pciex1 in the config.txt. There's an example of the
-    # nixos-raspberrypi Nix magic here:
-    # https://github.com/nvmd/nixos-raspberrypi/blob/develop/modules/configtxt.nix
-    # All of them seem to have "values" while this param doesn't seem to have
-    # that. Luckily I guessed this format and it did correctly update the
-    # /boot/firmware/config.txt .
-    all.base-dt-params = {
-      pciex1.enable = true;
-    };
+  # Mainline rather than the vendor kernel so that it and its ZFS module come
+  # from cache.nixos.org.
+  boot.kernelPackages = pkgs.linuxPackages;
 
-    # Opus 4.8:
-    #
-    # Workaround for the Penta SATA HAT's JMicron JMB585 SATA controller failing
-    # to initialise on newer Raspberry Pi kernels.
-    #
-    # How this was diagnosed (2026-06-07):
-    #
-    # A deploy bumped the (nixos-raspberrypi-pinned) kernel from
-    # linux_rpi-bcm2712 6.12.47-stable to 6.12.87-unstable. After rebooting,
-    # norte fell off the network entirely. Pulling the SD card and reading
-    # /var/log/journal from the failed boot showed it had dropped to
-    # emergency.target:
-    #
-    #     zfs-import-nas-start: Pool nas in state MISSING, waiting   (x~14)
-    #     cannot import 'nas': no such pool available
-    #     zfs-import-nas.service: Failed with result 'exit-code'.
-    #     Dependency failed for /mnt/nas  ->  Local File Systems  ->  emergency
-    #
-    # "no such pool available" means the *disks themselves* were absent, not a
-    # ZFS force-import / hostid problem (so boot.zfs.forceImportRoot is
-    # irrelevant here). Grepping the kernel log for the controller pinned it
-    # down. The JMB585 (PCI id 197b:0585) probed but the AHCI driver bailed:
-    #
-    #     ahci 0001:01:00.0: controller can't do 64bit DMA, forcing 32bit
-    #     ahci 0001:01:00.0: failed to start port 0 (errno=-12)   # -12 = ENOMEM
-    #     ahci 0001:01:00.0: probe with driver ahci failed with error -12
-    #
-    # Comparing against the last *good* boot (6.12.47) of the very same hardware,
-    # the controller there came up cleanly with 64-bit DMA and enumerated the
-    # disks:
-    #
-    #     ahci 0001:01:00.0: flags: 64bit ncq sntf stag pm led clo pmp ...
-    #     ata1: SATA link up 6.0 Gbps ... ata1.00: ATA-11: WDC WDS100T1R0A ...
-    #
-    # (The "BAR n [io ...] failed to assign; no space" lines appear identically
-    # in BOTH boots, so they're a harmless red herring - AHCI uses the MEM BAR.)
-    #
-    # Root cause: newer kernels apply a quirk that marks the JMB58x as unable to
-    # do 64-bit DMA and force it to 32-bit. But the Pi 5's PCIe has no
-    # 32-bit-addressable inbound DMA window configured by default, so the
-    # driver's 32-bit DMA allocation fails with ENOMEM and the port never
-    # starts. The fix is the stock `pcie-32bit-dma-pi5` overlay, which sets up a
-    # 32-bit DMA window (bouncing buffers via swiotlb). Per
-    # /boot/firmware/overlays/README:
-    #   "pcie-32bit-dma-pi5: Force PCIe config to support 32bit DMA addresses at
-    #    the expense of having to bounce buffers (on the Pi 5)."
-    #
-    # Recovery while this wasn't in place: the firmware boots from
-    # `os_prefix=nixos/default/` in config.txt, and each generation is kept in
-    # /boot/firmware/nixos/<gen>-default/. Editing os_prefix to point at the
-    # last-good gen (e.g. nixos/129-default/) rolls back without a working OS.
-    all.dt-overlays = {
-      pcie-32bit-dma-pi5 = {
-        enable = true;
-        params = { };
-      };
-    };
+  # The firmware loads U-Boot, which boots the default entry of
+  # /boot/extlinux/extlinux.conf on the root partition. To boot an older
+  # generation without a working system, point DEFAULT in that file at an older
+  # LABEL. That doesn't help if U-Boot itself is broken, since every generation
+  # shares it: for that, put an older u-boot.bin on the FIRMWARE partition.
+  hardware.raspberry-pi.firmware = {
+    enable = true;
+    uboot.enable = true;
   };
+  # The firmware passes on the vendor device tree, but the one patched below is
+  # mainline's.
+  boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true;
+
+  fileSystems."/".options = [ "noatime" ];
+  # hardware.raspberry-pi.firmware skips the install unless this is a mount
+  # point.
+  fileSystems."/boot/firmware".options = lib.mkForce [
+    "noatime"
+    "noauto"
+    "x-systemd.automount"
+    "x-systemd.idle-timeout=1min"
+  ];
+
+  hardware.deviceTree = {
+    # norte has a D0-stepping BCM2712.
+    name = "broadcom/bcm2712-d-rpi-5-b.dtb";
+    # The JMB585 on the Penta SATA HAT can only do 32-bit DMA (board_ahci_jmb585
+    # in drivers/ata/ahci.c), but by default the Pi 5's PCIe has no inbound window
+    # at 32-bit addresses. Without one the AHCI probe fails with ENOMEM and the
+    # pool goes missing.
+    #
+    # dma-ranges and msi-parent are from the vendor `pcie-32bit-dma-pi5` overlay.
+    # They map the bottom 2GiB of RAM at PCIe address 0 (buffers above that get
+    # bounced via swiotlb), which leaves no window for MIP1, so MSIs go to the
+    # controller's own MSI block. The 32-bit window in ranges and the clkreq mode
+    # are from the vendor's base Pi 5 DT. Mainline's ranges would put BARs at the
+    # same PCIe addresses as the DMA window.
+    overlays = [
+      {
+        name = "pcie1-32bit-dma";
+        dtsText = ''
+          /dts-v1/;
+          /plugin/;
+
+          / {
+            compatible = "brcm,bcm2712", "brcm,bcm2712-d0";
+
+            fragment@0 {
+              target = <&pcie1>;
+              __overlay__ {
+                #address-cells = <3>;
+                #size-cells = <2>;
+                brcm,clkreq-mode = "safe";
+                msi-parent = <&pcie1>;
+                ranges = <0x02000000 0x0 0x80000000 0x1b 0x80000000 0x0 0x80000000
+                          0x43000000 0x4 0x00000000 0x18 0x00000000 0x3 0x00000000>;
+                dma-ranges = <0x02000000 0x0 0x00000000 0x0 0x00000000 0x0 0x80000000>;
+              };
+            };
+          };
+        '';
+      }
+    ];
+  };
+  # Overlays whose compatible doesn't match the DTB are silently skipped, which
+  # here would mean booting without the pool.
+  system.checks = [
+    (pkgs.runCommand "norte-pcie1-32bit-dma" { nativeBuildInputs = [ pkgs.dtc ]; } ''
+      dtb=${config.hardware.deviceTree.package}/${config.hardware.deviceTree.name}
+      [ "$(fdtget -t x $dtb /axi/pcie@1000110000 ranges)" = "2000000 0 80000000 1b 80000000 0 80000000 43000000 4 0 18 0 3 0" ]
+      [ "$(fdtget -t x $dtb /axi/pcie@1000110000 dma-ranges)" = "2000000 0 0 0 0 0 80000000" ]
+      touch $out
+    '')
+  ];
 
   # The Penta SATA HAT's JMB585 silently corrupts small I/O when more than one
   # command is outstanding, even with 32-bit DMA:
