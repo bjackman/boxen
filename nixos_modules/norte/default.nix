@@ -108,6 +108,58 @@
           };
         '';
       }
+      # Not in the mainline DT until 7.4.
+      {
+        name = "cpu-thermal";
+        dtsText = ''
+          /dts-v1/;
+          /plugin/;
+
+          / {
+            compatible = "brcm,bcm2712", "brcm,bcm2712-d0";
+
+            fragment@0 {
+              target = <&soc>;
+              __overlay__ {
+                #address-cells = <1>;
+                #size-cells = <1>;
+
+                avs-monitor@7d542000 {
+                  compatible = "brcm,bcm2711-avs-monitor", "syscon", "simple-mfd";
+                  reg = <0x7d542000 0xf00>;
+
+                  thermal: thermal {
+                    compatible = "brcm,bcm2711-thermal";
+                    #thermal-sensor-cells = <0>;
+                  };
+                };
+              };
+            };
+
+            fragment@1 {
+              target-path = "/";
+              __overlay__ {
+                thermal-zones {
+                  cpu-thermal {
+                    polling-delay-passive = <1000>;
+                    polling-delay = <1000>;
+                    coefficients = <(-550) 450000>;
+                    thermal-sensors = <&thermal>;
+
+                    trips {
+                      cpu-crit {
+                        temperature = <110000>;
+                        hysteresis = <0>;
+                        type = "critical";
+                      };
+                    };
+                  };
+                };
+              };
+            };
+          };
+        '';
+      }
     ];
   };
   # Overlays whose compatible doesn't match the DTB are silently skipped, which
