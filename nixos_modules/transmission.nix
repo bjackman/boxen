@@ -38,6 +38,8 @@
       # Trust the LAN baby, I trust this LAN with my life, very trustworth LAN
       rpc-authentication-required = false;
       rpc-port = config.bjackman.ports.transmission.port;
+      peer-limit-per-torrent = 150;
+      peer-limit-global = 500;
     };
   };
   systemd.services.transmission.serviceConfig.StateDirectoryMode = "0755";
