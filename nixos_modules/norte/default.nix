@@ -46,6 +46,17 @@
   # from cache.nixos.org.
   boot.kernelPackages = pkgs.linuxPackages;
 
+  boot.kernelParams = [
+    # Firmware calls, which cpufreq needs, fail unless CMA is in the low 1GiB. The
+    # DT has a CMA node to ensure that, but U-Boot rewrites its size with the
+    # wrong number of cells so the kernel ignores it.
+    "cma=64M@0-1G"
+    # With NCQ on, small reads through the Penta SATA HAT's JMB585 intermittently
+    # fail ZFS checksums. Others have seen the same:
+    # https://forum.radxa.com/t/31393/10
+    "libata.force=noncq"
+  ];
+
   # The firmware loads U-Boot, which boots the default entry of
   # /boot/extlinux/extlinux.conf on the root partition. To boot an older
   # generation without a working system, point DEFAULT in that file at an older
@@ -172,11 +183,6 @@
       touch $out
     '')
   ];
-
-  # The Penta SATA HAT's JMB585 silently corrupts small I/O when more than one
-  # command is outstanding, even with 32-bit DMA:
-  # https://forum.radxa.com/t/31393/10
-  boot.kernelParams = [ "libata.force=noncq" ];
 
   # The ZFS pool attached to this system was created before I installed NixOS,
   # using Ubuntu.
