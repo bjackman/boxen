@@ -117,6 +117,11 @@
     };
   };
 
+  # The Penta SATA HAT's JMB585 silently corrupts small I/O when more than one
+  # command is outstanding, even with 32-bit DMA:
+  # https://forum.radxa.com/t/31393/10
+  boot.kernelParams = [ "libata.force=noncq" ];
+
   # The ZFS pool attached to this system was created before I installed NixOS,
   # using Ubuntu.
   # Following the suggestion of AI, I set mountpoint=legacy for each of the
