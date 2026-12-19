@@ -295,6 +295,21 @@ That will compile and install the updated firmware and then show you the logs -
 when you're done you can just terminate this process and the firmware will keep
 running.
 
+## Pebble watchface
+
+`packages/pebble-watchface` is a watchface for the Pebble Time 2. On weekday
+mornings it counts down to the trams to work, from when I'm up until my phone
+leaves the flat's wifi or noon. An alternative stop is shown when it's faster.
+Two flicks of the wrist show or hide the trams at any time.
+
+```sh
+nix build .#pebble-watchface
+```
+
+Open the `.pbw` from `./result` with the Pebble app on the phone. Set the stops
+in the watchface's settings there. They're only stored on the phone because this
+repo is public.
+
 ## Developing the Homepage
 
 The homepage at `https://home.yawn.io` is a simple static site built with `pandoc` from Markdown.

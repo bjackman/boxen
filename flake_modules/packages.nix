@@ -40,6 +40,7 @@
       review-bot = final.callPackage ../packages/go-tools/review-bot.nix {
         inherit (final.llm-agents) claude-code;
       };
+      pebble-watchface = final.callPackage ../packages/pebble-watchface { };
       tvheadend = final.callPackage ../packages/tvheadend { src = inputs.tvheadend; };
     };
   };

@@ -1,0 +1,41 @@
+{
+  "name": "pebble-watchface",
+  "author": "Brendan Jackman",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Trams",
+    "uuid": "dc0b8878-afa1-41a1-83f4-89ee8307b6f1",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": ["emery"],
+    "watchapp": {
+      "watchface": true
+    },
+    "capabilities": ["configurable", "health", "location"],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": ["at-home.home.yawn.io", "transport.opendata.ch", "api.open-meteo.com"]
+        },
+        "reason": "To get departures and the temperature, and to see if you're at home",
+        "required": true
+      },
+      {
+        "name": "Health",
+        "reason": "To see from your steps that you're up",
+        "required": true
+      },
+      {
+        "name": "Location",
+        "reason": "To show the temperature where you are"
+      }
+    ],
+    "messageKeys": ["REQUEST", "IS_HOME", "STATUS", "DEPARTURES", "SHOW", "TEMPERATURE"],
+    "resources": {
+      "media": []
+    }
+  }
+}

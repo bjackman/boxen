@@ -1,0 +1,46 @@
+top = "."
+out = "build"
+
+
+def options(ctx):
+    ctx.load("pebble_sdk")
+
+
+def configure(ctx):
+    ctx.load("pebble_sdk")
+
+
+def embed_settings_page(task):
+    source, page = (node.read(encoding="utf-8") for node in task.inputs)
+    import json
+
+    task.outputs[0].write(
+        source.replace("'@SETTINGS_PAGE@'", json.dumps(page)), encoding="utf-8"
+    )
+
+
+def build(ctx):
+    ctx.load("pebble_sdk")
+
+    binaries = []
+    cached_env = ctx.env
+    for platform in ctx.env.TARGET_PLATFORMS:
+        ctx.env = ctx.all_envs[platform]
+        ctx.set_group(ctx.env.PLATFORM_NAME)
+        app_elf = "{}/pebble-app.elf".format(ctx.env.BUILD_DIR)
+        ctx.pbl_build(
+            source=ctx.path.ant_glob("src/c/**/*.c"), target=app_elf, bin_type="app"
+        )
+        binaries.append({"platform": platform, "app_elf": app_elf})
+    ctx.env = cached_env
+
+    ctx.set_group("bundle")
+    # Without enableMultiJS, which needs webpack 1, the SDK takes a single
+    # script with exactly this name.
+    js = ctx.path.get_bld().make_node("pebble-js-app.js")
+    ctx(
+        rule=embed_settings_page,
+        source=["src/pkjs/index.js", "src/pkjs/settings.html"],
+        target=js,
+    )
+    ctx.pbl_bundle(binaries=binaries, js=[js])

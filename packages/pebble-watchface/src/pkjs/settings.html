@@ -1,0 +1,268 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trams</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        font: 16px system-ui, sans-serif;
+        margin: 16px;
+      }
+      input[type="number"],
+      select {
+        font: inherit;
+        max-width: 100%;
+      }
+      input[type="search"],
+      button {
+        box-sizing: border-box;
+        font: inherit;
+        padding: 10px;
+        width: 100%;
+      }
+      button,
+      label {
+        display: block;
+        margin: 8px 0;
+        text-align: left;
+      }
+      label {
+        padding: 6px 0;
+      }
+      .details {
+        margin-left: 24px;
+      }
+      small {
+        opacity: 0.7;
+      }
+      #save {
+        bottom: 16px;
+        position: sticky;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>Usual stop</h3>
+    <div class="way"></div>
+    <h3>Alternative</h3>
+    <p><small>Only shown when it gets you to work sooner. Optional.</small></p>
+    <div class="way"></div>
+    <p id="error"></p>
+    <button id="save">Save</button>
+    <script>
+      var API = 'https://transport.opendata.ch/v1/';
+      var settings = "@SETTINGS@" || { ways: [] };
+
+      function getJson(path, callback) {
+        var error = document.getElementById('error');
+        error.textContent = '';
+        fetch(API + path)
+          .then(function (response) {
+            if (!response.ok) {
+              throw new Error('HTTP ' + response.status);
+            }
+            return response.json();
+          })
+          .then(callback)
+          .catch(function (e) {
+            error.textContent = "Couldn't reach transport.opendata.ch: " + e.message;
+          });
+      }
+
+      function add(parent, tag, text) {
+        var element = document.createElement(tag);
+        element.textContent = text || '';
+        parent.appendChild(element);
+        return element;
+      }
+
+      function addMinutes(parent, text, object) {
+        var label = add(parent, 'label', text + ' ');
+        var input = add(label, 'input');
+        input.type = 'number';
+        input.min = 0;
+        input.max = 60;
+        input.step = 0.5;
+        input.value = object.walk;
+        input.oninput = function () {
+          object.walk = Number(input.value);
+        };
+      }
+
+      // Matches src/pkjs/index.js.
+      function lineName(entry) {
+        return /^[TB]$/.test(entry.category) ? entry.number : entry.category + entry.number;
+      }
+
+      function nextWeekdayMorning() {
+        var day = new Date();
+        do {
+          day.setDate(day.getDate() + 1);
+        } while (day.getDay() % 6 === 0);
+        return [day.getFullYear(), day.getMonth() + 1, day.getDate()].join('-') + ' 08:00';
+      }
+
+      // A direction is the line and the stop after this one, because services
+      // that turn back early have a different destination.
+      function findDirections(board) {
+        var directions = {};
+        board.stationboard.forEach(function (entry) {
+          var next = entry.passList[1] && entry.passList[1].station;
+          if (!next || !next.id) {
+            return;
+          }
+          var line = lineName(entry);
+          var key = line + ' ' + next.id;
+          var direction = (directions[key] = directions[key] || {
+            line: line,
+            next: next.id,
+            to: [],
+            stops: [],
+          });
+          if (direction.to.indexOf(entry.to) < 0) {
+            direction.to.push(entry.to);
+          }
+          if (entry.passList.length > direction.stops.length + 1) {
+            direction.stops = entry.passList.slice(1).map(function (stop) {
+              return stop.station;
+            });
+          }
+        });
+        return Object.keys(directions)
+          .sort(function (a, b) {
+            return a.localeCompare(b, undefined, { numeric: true });
+          })
+          .map(function (key) {
+            return directions[key];
+          });
+      }
+
+      function showDirection(parent, way, direction) {
+        var route = way.routes.filter(function (route) {
+          return route.line === direction.line && route.next === direction.next;
+        })[0];
+        var isTicked = !!route;
+        route = route || { line: direction.line, next: direction.next, off: null, walk: 5 };
+
+        var label = add(parent, 'label');
+        var checkbox = add(label, 'input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = isTicked;
+        add(label, 'span', ' ' + direction.line + ' to ' + direction.to.join(' / '));
+        add(label, 'br');
+        add(label, 'small', 'next stop ' + direction.stops[0].name);
+
+        var details = add(parent, 'div');
+        details.className = 'details';
+        details.hidden = !isTicked;
+        var select = add(add(details, 'label', 'Get off at '), 'select');
+        add(select, 'option').value = '';
+        direction.stops.forEach(function (stop) {
+          add(select, 'option', stop.name).value = stop.id;
+        });
+        select.value = route.off || '';
+        select.onchange = function () {
+          route.off = select.value;
+        };
+        addMinutes(details, 'Minutes from there to work', route);
+
+        checkbox.onchange = function () {
+          details.hidden = !checkbox.checked;
+          if (checkbox.checked) {
+            way.routes.push(route);
+          } else {
+            way.routes.splice(way.routes.indexOf(route), 1);
+          }
+        };
+      }
+
+      function showWay(element, index) {
+        element.textContent = '';
+        var query = add(element, 'input');
+        query.type = 'search';
+        query.placeholder = 'Stop';
+        var results = add(element, 'div');
+        var timer;
+        query.oninput = function () {
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            getJson(
+              'locations?type=station&query=' + encodeURIComponent(query.value),
+              function (result) {
+                results.textContent = '';
+                result.stations
+                  .filter(function (station) {
+                    return station.id;
+                  })
+                  .slice(0, 6)
+                  .forEach(function (station) {
+                    add(results, 'button', station.name).onclick = function () {
+                      settings.ways[index] = {
+                        station: { id: station.id, name: station.name },
+                        walk: 5,
+                        routes: [],
+                      };
+                      showWay(element, index);
+                    };
+                  });
+              }
+            );
+          }, 400);
+        };
+
+        var way = settings.ways[index];
+        if (!way) {
+          return;
+        }
+        add(element, 'h4', way.station.name);
+        addMinutes(element, 'Minutes from home', way);
+        var directions = add(element, 'div');
+        var path =
+          'stationboard?limit=100&id=' +
+          encodeURIComponent(way.station.id) +
+          '&datetime=' +
+          encodeURIComponent(nextWeekdayMorning());
+        getJson(path, function (board) {
+          findDirections(board).forEach(function (direction) {
+            showDirection(directions, way, direction);
+          });
+        });
+      }
+
+      function findProblem(ways) {
+        if (!settings.ways[0] || settings.ways[0].routes.length === 0) {
+          return 'Pick your usual stop and tick at least one line.';
+        }
+        var unfinished = [].concat
+          .apply(
+            [],
+            ways.map(function (way) {
+              return way.routes;
+            })
+          )
+          .filter(function (route) {
+            return !route.off;
+          })[0];
+        return unfinished && 'Pick where you get off the ' + unfinished.line + '.';
+      }
+
+      document.getElementById('save').onclick = function () {
+        var ways = settings.ways.filter(function (way) {
+          return way && way.routes.length > 0;
+        });
+        var problem = findProblem(ways);
+        document.getElementById('error').textContent = problem || '';
+        if (!problem) {
+          location.href = 'pebblejs://close#' + encodeURIComponent(JSON.stringify({ ways: ways }));
+        }
+      };
+
+      document.querySelectorAll('.way').forEach(showWay);
+    </script>
+  </body>
+</html>
