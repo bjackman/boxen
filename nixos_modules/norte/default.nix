@@ -283,8 +283,6 @@
     };
   };
 
-  powerManagement.powertop.enable = true;
-
   # norte has had at least 4.4G available, so this leaves its services over 1G.
   # The switch runs in a unit of its own, so this doesn't hold it back.
   systemd.services."slop-deploy@".serviceConfig = {
