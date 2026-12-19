@@ -4,6 +4,7 @@
   cargo,
   nodejs,
   jq,
+  nix-update,
 }:
 writeShellApplication {
   name = "update-deps";
@@ -13,6 +14,7 @@ writeShellApplication {
     cargo
     nodejs
     jq
+    nix-update
   ];
   text = ''
     rootPath=$(git rev-parse --show-toplevel)
@@ -21,6 +23,9 @@ writeShellApplication {
     nix flake update
 
     cargo update --manifest-path packages/heating/Cargo.toml
+
+    # The source comes from the flake input, so this only refreshes vendorHash.
+    nix-update --flake --version=skip getme
 
     # packages/slopops requires the Agent SDK's patch version to match
     # claude-code's.
@@ -33,6 +38,6 @@ writeShellApplication {
     npm update --package-lock-only --ignore-scripts
     cd "$rootPath"
 
-    git diff --stat -- flake.lock packages/heating packages/slopops
+    git diff --stat -- flake.lock packages/getme packages/heating packages/slopops
   '';
 }

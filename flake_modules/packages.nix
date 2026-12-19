@@ -24,6 +24,7 @@
     # obvious at the usage site that they come from an overlay.
     bjackman = {
       capslock-watch = final.callPackage ../packages/capslock-watch { };
+      getme = final.callPackage ../packages/getme { src = inputs.getme; };
       homepage = final.callPackage ../packages/homepage { src = ../packages/homepage; };
       notmuch-get-dead-addresses = final.callPackage ../packages/notmuch-get-dead-addresses { };
       notmuch-propagate-mute = final.callPackage ../packages/notmuch-propagate-mute { };

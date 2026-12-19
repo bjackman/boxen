@@ -279,6 +279,22 @@
         "type": "github"
       }
     },
+    "getme": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797686878,
+        "narHash": "sha256-jnJlrMK+fK6J8uCLeS1YBZiij07Zo9MdWU+YsvHbWlE=",
+        "owner": "tylxr59",
+        "repo": "getme",
+        "rev": "60da4524953da2c43e82f919a7f38492a389ed82",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tylxr59",
+        "repo": "getme",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -606,6 +622,7 @@
         "deploy-rs": "deploy-rs",
         "disko": "disko",
         "flake-parts": "flake-parts",
+        "getme": "getme",
         "home-manager": "home-manager",
         "impermanence": "impermanence",
         "jellarr": "jellarr",

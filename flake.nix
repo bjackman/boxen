@@ -56,6 +56,10 @@
       url = "github:tvheadend/tvheadend";
       flake = false;
     };
+    getme = {
+      url = "github:tylxr59/getme";
+      flake = false;
+    };
     flake-parts.url = "github:hercules-ci/flake-parts";
   };
   outputs =
