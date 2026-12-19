@@ -66,6 +66,9 @@
     enable = true;
     uboot.enable = true;
   };
+  # The installer copies files before replacing them, which needs more headroom
+  # than the default 30MiB leaves.
+  sdImage.firmwareSize = 1024;
   # The firmware passes on the vendor device tree, but the one patched below is
   # mainline's.
   boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true;
