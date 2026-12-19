@@ -112,6 +112,28 @@ in
                     the forward_auth rule, so it requires forwardAuth.
                   '';
                 };
+                apiToken = lib.mkOption {
+                  default = null;
+                  description = ''
+                    Lets clients that can't log in to Authelia reach part of the
+                    service by sending a fixed token as `Authorization: Bearer`.
+                    The proxy checks the token, so the service itself needn't.
+                    Any other request still goes through forwardAuth.
+                  '';
+                  type = nullOr (submodule {
+                    options = {
+                      encryptedFilePath = lib.mkOption {
+                        type = path;
+                        description = "Agenix file containing the token.";
+                      };
+                      path = lib.mkOption {
+                        type = str;
+                        description = "Caddy path matcher for what the token gives access to.";
+                        example = "/api/*";
+                      };
+                    };
+                  });
+                };
                 fqdn = lib.mkOption {
                   type = str;
                   readOnly = true;
@@ -159,6 +181,39 @@ in
           service // { inherit host; }
         ) nodeConfig.bjackman.iap.services;
       allServices = lib.concatMap nodeServices (builtins.attrValues homelab.nodes);
+      tokenServices = lib.filter (service: service.apiToken != null) allServices;
+      tokenSecretName = service: "iap-${service.name}-api-token";
+      tokenEnvVar = service: "IAP_TOKEN_${lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] service.name)}";
+
+      upstream =
+        service:
+        if service.socketPath != null then
+          "unix/${service.socketPath}"
+        else
+          "${service.host}:${builtins.toString service.port}";
+
+      # The token is a runtime placeholder rather than {$...}, which would put it
+      # in the config that Caddy's admin API serves to any local user.
+      #
+      # Browsers never attach the token by themselves, so there is no CSRF to
+      # guard against here. Embedded webviews do look cross-site though, so drop
+      # the headers that would make a service reject them.
+      #
+      # Remote-* is dropped because services trust it to come from Authelia.
+      tokenRoute = service: ''
+        @${service.subdomain}_token {
+            path ${service.apiToken.path}
+            header Authorization "Bearer {env.${tokenEnvVar service}}"
+        }
+        handle @${service.subdomain}_token {
+            reverse_proxy ${upstream service} {
+                header_up -Origin
+                header_up -Referer
+                header_up -Sec-Fetch-*
+                header_up -Remote-*
+            }
+        }
+      '';
 
       # Proxy this service with header-based authentication.  Gemini
       # generated the actual config and seems to have been cribbing
@@ -207,6 +262,10 @@ in
             assertion = service.socketPath == null || service.host == "localhost";
             message = "IAP service '${service.name}' sets `socketPath` but isn't on the proxy's host.";
           }
+          {
+            assertion = service.apiToken == null || service.forwardAuth;
+            message = "IAP service '${service.name}' sets `apiToken` but not `forwardAuth`, so the token restricts nothing.";
+          }
         ]) allServices;
 
       services.caddy = {
@@ -247,12 +306,10 @@ in
             builtins.map (service: ''
               @${service.subdomain} host ${service.fqdn}
               handle @${service.subdomain} {
-                ${lib.optionalString service.forwardAuth forwardAuth}
-                reverse_proxy ${
-                  if service.socketPath != null then
-                    "unix/${service.socketPath}"
-                  else
-                    "${service.host}:${builtins.toString service.port}"
+                ${lib.optionalString (service.apiToken != null) (tokenRoute service)}
+                handle {
+                  ${lib.optionalString service.forwardAuth forwardAuth}
+                  reverse_proxy ${upstream service}
                 }
               }
             '') allServices
@@ -261,10 +318,19 @@ in
       };
       bjackman.derived-secrets.envFiles.caddy.vars = {
         CLOUDFLARE_API_TOKEN = config.age.secrets.cloudflare-dns-api-token.path;
+      }
+      // lib.listToAttrs (
+        map (
+          service: lib.nameValuePair (tokenEnvVar service) config.age.secrets.${tokenSecretName service}.path
+        ) tokenServices
+      );
+      systemd.services.caddy = {
+        serviceConfig.EnvironmentFile = [
+          config.bjackman.derived-secrets.envFiles.caddy.path
+        ];
+        # A reload doesn't update the environment that the tokens are read from.
+        restartTriggers = map (service: service.apiToken.encryptedFilePath) tokenServices;
       };
-      systemd.services.caddy.serviceConfig.EnvironmentFile = [
-        config.bjackman.derived-secrets.envFiles.caddy.path
-      ];
       networking.firewall.allowedTCPPorts = [
         80
         443
@@ -287,7 +353,12 @@ in
           authelia-passwords-json = mkSecret "passwords.json";
           authelia-hmac-secret = mkSecret "hmac-secret";
           authelia-oidc-privkey = mkSecret "oidc-priv.pem";
-        };
+        }
+        // lib.listToAttrs (
+          map (
+            service: lib.nameValuePair (tokenSecretName service) { file = service.apiToken.encryptedFilePath; }
+          ) tokenServices
+        );
       bjackman.derived-secrets.files."authelia_users.json" = {
         script = ''
           "${lib.getExe pkgs.jq}" -n \
