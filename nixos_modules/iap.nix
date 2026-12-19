@@ -10,6 +10,11 @@
 let
   autheliaPort = 9092;
   domain = "home.yawn.io";
+  lanSubnets = [
+    "192.168.1.0/24"
+    # The ISP's delegation, so it changes if they renumber.
+    "2a02:169:ea::/64"
+  ];
   cfg = config.bjackman.iap;
 in
 {
@@ -300,6 +305,17 @@ in
             ${forwardAuth}
             root * ${pkgs.bjackman.homepage}
             file_server
+          }
+
+          # Says whether the client is at home. No forward_auth, for clients
+          # that can't log in.
+          @at-home host at-home.${domain}
+          handle @at-home {
+            @lan remote_ip ${lib.concatStringsSep " " lanSubnets}
+            header Access-Control-Allow-Origin *
+            header Cache-Control no-store
+            respond @lan yes
+            respond no
           }
 
           ${lib.concatStringsSep "\n" (
