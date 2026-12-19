@@ -174,4 +174,12 @@ in
     fw13
     hostKeys.pizza
   ];
+  # The token getme for Pebble sends, which only accepts ones that start with
+  # "getme_". Generated with:
+  # printf getme_%s "$(tr -dc A-Za-z0-9 </dev/urandom | head -c 40)" | agenix -e getme-api-token.age
+  "getme-api-token.age".publicKeys = [
+    chungito
+    fw13
+    hostKeys.pizza
+  ];
 }

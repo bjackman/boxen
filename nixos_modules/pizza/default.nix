@@ -20,6 +20,7 @@
     ../prometheus
     ../bitmagnet.nix
     ../gerrit.nix
+    ../getme.nix
     ../miniflux.nix
     ../silverbullet.nix
     ../iap.nix
