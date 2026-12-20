@@ -162,3 +162,22 @@ transient.
     --data-urlencode start=$(date -d '-14 days' +%s) \
     --data-urlencode end=$(date +%s) --data-urlencode step=300
   ```
+
+- 2026-12-20: `nix-cache-warm.service` on pizza, failing hourly since the
+  2026-12-19 `update deps`. The unit builds every host at `master`, so this
+  means "some host doesn't build", not that the cache is broken; the
+  `Building <host>` line before the errors says which. Gerrit CI doesn't build
+  norte, so for norte this alert is the first sign.
+
+  Here it was `recyclarr` from nixpkgs-unstable: a bad aarch64 dotnet bootstrap
+  on Hydra (NixOS/nixpkgs#603842). Fixed by rolling back only the
+  `nixpkgs-unstable` node in `flake.lock`. To find a good revision, check for a
+  cached aarch64 build (200 is cached, 404 isn't):
+
+  ```bash
+  out=$(nix eval --raw github:nixos/nixpkgs/<rev>#legacyPackages.aarch64-linux.recyclarr.outPath)
+  curl -s -o /dev/null -w '%{http_code}\n' "https://cache.nixos.org/$(basename "$out" | cut -c1-32).narinfo"
+  ```
+
+  To check for further failures without evaluating a whole host, build the
+  `.drv` paths the journal lists with `nix build --keep-going '<drv>^*'`.
