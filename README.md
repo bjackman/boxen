@@ -302,13 +302,10 @@ mornings it counts down to the trams to work, from when I'm up until my phone
 leaves the flat's wifi or noon. An alternative stop is shown when it's faster.
 Two flicks of the wrist show or hide the trams at any time.
 
-```sh
-nix build .#pebble-watchface
-```
-
-Open the `.pbw` from `./result` with the Pebble app on the phone. Set the stops
-in the watchface's settings there. They're only stored on the phone because this
-repo is public.
+To install or update it, open <https://home.yawn.io/pebble-watchface.pbw> on the
+phone and open the download with the Pebble app. Set the stops in the
+watchface's settings there. They're only stored on the phone because this repo
+is public.
 
 ## Developing the Homepage
 

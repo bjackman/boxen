@@ -303,8 +303,16 @@ in
           @home host ${domain}
           handle @home {
             ${forwardAuth}
-            root * ${pkgs.bjackman.homepage}
-            file_server
+            handle /pebble-watchface.pbw {
+              root * ${pkgs.bjackman.pebble-watchface}
+              # The type of download that Android's Pebble app offers to open.
+              header Content-Type application/octet-stream
+              file_server
+            }
+            handle {
+              root * ${pkgs.bjackman.homepage}
+              file_server
+            }
           }
 
           # Says whether the client is at home. No forward_auth, for clients
